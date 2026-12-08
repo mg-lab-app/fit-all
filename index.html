@@ -539,16 +539,28 @@ function fase(f){
   const C = ciclo(), L = C.fases.length;
   const semana = Math.floor(diff/7) + 1;
   const sc = ((semana-1) % L) + 1;
-  const r = Object.assign({ajuste:"igual"}, C.fases[sc-1], {semana, ciclo: Math.floor((semana-1)/L)+1, sc, total:C.semanas, fuera: semana>C.semanas});
+  // Semanas cambiadas a mano (p. ej. la 12 sin descarga): usan la fase de otra semana del ciclo
+  const esp = FASE_ESPECIAL.find(x => f >= x.desde && f <= x.hasta), scF = esp ? esp.sc : sc;
+  const r = Object.assign({ajuste:"igual"}, C.fases[scF-1], {semana, ciclo: Math.floor((semana-1)/L)+1, sc, total:C.semanas, fuera: semana>C.semanas});
   const m = obj().metodo || {};
+  // Bloque temporal (Navidad): fase propia aunque el plan de 12 semanas haya terminado
+  const t = temporalDe(f);
+  if (t && t.fase && m.tipo === "hi"){
+    Object.assign(r, {fuera:false, ajuste:"igual", hi:true, v2:true, hiFase:t.fase.hiFase || "int", bloque:t.nombre || "Bloque temporal"});
+    Object.assign(r, HI_FASE[r.hiFase], {series:"aproximaciones solo donde se indica (no se apuntan)"}, HI_FASE3[r.hiFase] || {}, {nombre:t.fase.nombre || t.nombre, rir:t.fase.rir || (HI_FASE3[r.hiFase] || {}).rir});
+    return r;
+  }
   if (m.tipo === "hi" && semana >= (+m.desde || 1) && !r.fuera){
     r.hi = true;
-    r.hiFase = r.ajuste === "menos1" ? "adapt" : r.ajuste === "descarga" ? "descarga" : (sc === L - 1 ? "max" : "int");
+    r.hiFase = r.ajuste === "menos1" ? "adapt" : r.ajuste === "descarga" ? "descarga" : (scF === L - 1 ? "max" : "int");
     Object.assign(r, HI_FASE[r.hiFase]);
     if (f >= (m.v2 || METODO_V2)){ r.v2 = true; r.series = "aproximaciones solo donde se indica (no se apuntan)"; if (r.ciclo >= 3 && HI_FASE3[r.hiFase]) Object.assign(r, HI_FASE3[r.hiFase]); }
+    if (esp && esp.nombre) r.nombre = esp.nombre;
   }
   return r;
 }
+// 08/12/2026: la semana 12 no es de descarga (la hace el bloque de Navidad); se entrena como la semana 3 del ciclo
+const FASE_ESPECIAL = [{desde:"2026-12-14", hasta:"2026-12-20", sc:3, nombre:"Intensidad máxima (sin descarga)"}];
 // Desde aquí cada ejercicio lleva sus propias aproximaciones (0-3) y sus series efectivas, como en la hoja
 const METODO_V2 = "2026-11-05";
 const RIR_INT = "0-1 reps de margen: al fallo en aislamiento, máquinas, poleas y peso corporal · a 1 del fallo en básicos con barra";
@@ -699,18 +711,22 @@ function repartir(docs){
   migrarPlan();
 }
 // Rutina que toca en una fecha (el bloque nuevo empieza en «desde»; los anteriores acaban en «hasta»)
+// Bloques temporales (p. ej. Navidad): mandan entre «desde» y «hasta»; antes y después sigue la rutina de siempre
+function temporalDe(fecha){ return ((S.planDoc || {}).temporales || []).find(t => fecha >= t.desde && fecha <= t.hasta) || null; }
 function planDe(fecha){
+  const t = temporalDe(fecha); if (t) return t.sesiones || [];
   const d = S.planDoc || {}, ant = (d.anteriores || []).slice().sort((a, b) => a.hasta < b.hasta ? -1 : 1);
   if (d.desde && fecha < d.desde && ant.length){ const a = ant.find(x => fecha <= x.hasta) || ant[ant.length - 1]; return a.sesiones || []; }
   return d.sesiones || [];
 }
 // Todas las sesiones de todas las rutinas (la de hoy primero), para buscar ejercicios por nombre
-const todasRutinas = () => (S.plan || []).concat((S.planDoc || {}).sesiones || [], ...((S.planDoc || {}).anteriores || []).map(a => a.sesiones || []));
+const todasRutinas = () => (S.plan || []).concat((S.planDoc || {}).sesiones || [], ...((S.planDoc || {}).anteriores || []).map(a => a.sesiones || []), ...((S.planDoc || {}).temporales || []).map(a => a.sesiones || []));
 function guardarPlanDoc(){ return escribir("plan/rutina", S.planDoc); }
 // Guarda la rutina que toca hoy dentro de su bloque
 function ponerRutinaHoy(L){
-  const d = S.planDoc || (S.planDoc = {sesiones:[]}), hoy = hoyISO();
-  if (d.desde && hoy < d.desde && (d.anteriores || []).length){
+  const d = S.planDoc || (S.planDoc = {sesiones:[]}), hoy = hoyISO(), t = temporalDe(hoy);
+  if (t) t.sesiones = L;
+  else if (d.desde && hoy < d.desde && (d.anteriores || []).length){
     const ant = d.anteriores.slice().sort((a, b) => a.hasta < b.hasta ? -1 : 1), a = ant.find(x => hoy <= x.hasta) || ant[ant.length - 1];
     a.sesiones = L;
   } else d.sesiones = L;
@@ -827,9 +843,67 @@ function equilibrioHoja(){
   lsSet("fitall_equilibrio_hoja", 1);
   if (hecho){ S.plan = planDe(hoyISO()); guardarPlanDoc(); }
 }
+// 08/12/2026: bloque de Navidad (21/12/2026-10/01/2027). Solo trabaja 3 días por semana (mañana y tarde):
+// pierna + core por la mañana y torso por la tarde. Cada músculo 3 veces por semana con menos series por sesión.
+// Del 21/12 al 3/1 los días son lunes, martes y miércoles; del 4 al 10/1, lunes, jueves y viernes.
+// Después vuelve sola la rutina de siempre (el ciclo 3 de 8 sesiones).
+const NAVIDAD_ID = "navidad-2026";
+function sesionesNavidad(dias){
+  const base = n => clone(PLAN_C3.flatMap(s => s.ejercicios).find(e => e.nombre === n) || {});
+  const ej = (n, o) => Object.assign({modo:"kg", aprox:0}, base(n), {nombre:n}, o || {});
+  const T = {nombre:"Extensión en polea por encima de la cabeza (cuerda)", tecnica:EQUILIBRIO_C3[1]["Extensión en polea alta con cuerda"].tecnica};
+  const S6 = [
+    {turno:"Mañana", nombre:"Pierna 1 (cuádriceps)", tipo:"Fuerza", duracion:"45-55 min", ejercicios:[
+      ej("Sentadilla trasera con barra", {objetivo:"3 × 5-8"}),
+      ej("Curl femoral tumbado"),
+      ej("Abducción de cadera en máquina"),
+      ej("Elevación de talones de pie")]},
+    {turno:"Tarde", nombre:"Torso 1 (pecho y espalda pesados)", tipo:"Fuerza", duracion:"50-60 min", ejercicios:[
+      ej("Press de banca con barra", {objetivo:"3 × 5-8"}),
+      ej("Remo con barra", {objetivo:"3 × 6-8"}),
+      ej("Elevaciones laterales", {objetivo:"3 × 12-20", aprox:0}),
+      Object.assign(ej("Extensión en polea alta con cuerda"), T)]},
+    {turno:"Mañana", nombre:"Pierna 2 (femoral y glúteo) + core", tipo:"Fuerza", duracion:"45-55 min", ejercicios:[
+      {nombre:"Peso muerto rumano con barra", modo:"kg", objetivo:"3 × 6-10", descanso:"2-3 min", aprox:2, fallo:"a1",
+        tecnica:"Agarre prono a la anchura de los hombros (straps si falla el agarre). Rodillas algo dobladas y casi quietas: lleva la cadera atrás con la barra pegada a las piernas hasta notar el femoral estirado y sube apretando el glúteo."},
+      ej("Extensión de cuádriceps", {aprox:1}),
+      ej("Crunch en polea alta"),
+      ej("Elevación de piernas colgado")]},
+    {turno:"Tarde", nombre:"Torso 2 (hombro y amplitud de espalda)", tipo:"Fuerza", duracion:"50-60 min", ejercicios:[
+      ej("Press militar de pie", {objetivo:"3 × 5-8"}),
+      ej("Jalón al pecho", {objetivo:"3 × 8-12"}),
+      ej("Press inclinado en máquina Smith", {objetivo:"3 × 10-12", aprox:0}),
+      ej("Elevación lateral en polea a una mano"),
+      ej("Curl con barra", {aprox:0})]},
+    {turno:"Mañana", nombre:"Pierna 3 (prensa) + core", tipo:"Fuerza", duracion:"45-55 min", ejercicios:[
+      ej("Prensa inclinada 45°", {aprox:2}),
+      ej("Curl femoral tumbado", {aprox:0}),
+      ej("Elevación de talones de pie", {aprox:0}),
+      ej("Rueda abdominal"),
+      ej("Pallof press")]},
+    {turno:"Tarde", nombre:"Torso 3 (pecho alto, espalda media y brazos)", tipo:"Fuerza", duracion:"50-60 min", ejercicios:[
+      ej("Press inclinado con mancuernas"),
+      ej("Remo sentado en polea baja"),
+      ej("Pájaros en polea"),
+      ej("Press francés con barra Z", {aprox:0}),
+      ej("Curl martillo alterno")]}
+  ];
+  return S6.map((s, i) => Object.assign({n:i + 1, dia:dias[Math.floor(i / 2)]}, s));
+}
+function bloqueNavidad(){
+  const d = S.planDoc || {};
+  if (!d.desde || lsGet("fitall_navidad_2026") || (d.temporales || []).some(t => String(t.id || "").startsWith(NAVIDAD_ID))) return;
+  d.temporales = d.temporales || [];
+  const fz = {nombre:"Bloque de Navidad", hiFase:"int", rir:RIR_INT};
+  d.temporales.push(
+    {id:NAVIDAD_ID + "-a", nombre:"Bloque de Navidad", desde:"2026-12-21", hasta:"2027-01-03", fase:fz, sesiones:sesionesNavidad(["Lunes","Martes","Miércoles"])},
+    {id:NAVIDAD_ID + "-b", nombre:"Bloque de Navidad", desde:"2027-01-04", hasta:"2027-01-10", fase:fz, sesiones:sesionesNavidad(["Lunes","Jueves","Viernes"])});
+  lsSet("fitall_navidad_2026", 1);
+  S.plan = planDe(hoyISO()); guardarPlanDoc();
+}
 function migrarPlan(){
   const d = S.planDoc || {};
-  if (d.desde){ equilibrioC3(); equilibrioHoja(); return; }    // ya tiene el ciclo 3
+  if (d.desde){ equilibrioC3(); equilibrioHoja(); bloqueNavidad(); return; }    // ya tiene el ciclo 3
   S.plan = d.sesiones || [];
   const P = S.plan;
   if (!P.length) return;
@@ -840,7 +914,7 @@ function migrarPlan(){
   S.planDoc = {sesiones: JSON.parse(JSON.stringify(PLAN_C3)), desde: C3_DESDE, anteriores: [{hasta: addDias(C3_DESDE, -1), sesiones: S.plan}]};
   S.plan = planDe(hoyISO());
   guardarPlanDoc();
-  equilibrioC3(); equilibrioHoja();
+  equilibrioC3(); equilibrioHoja(); bloqueNavidad();
 }
 async function init(){
   render();
@@ -941,7 +1015,7 @@ function render(){
   const f = fase(hoyISO());
   $("#eyebrow").textContent = obj().nombre ? `${obj().nombre} · plan de ${ciclo().semanas} semanas` : `Plan de ${ciclo().semanas} semanas`;
   $("#phase").innerHTML = f && !f.fuera
-    ? `<b>Semana ${f.semana} · ${esc(f.nombre)}</b><span class="muted">Ciclo ${f.ciclo} · ${esc(f.rir)}</span>`
+    ? (f.bloque ? `<b>Semana ${f.semana} · ${esc(f.bloque)}</b><span class="muted">${esc(f.rir)}</span>` : `<b>Semana ${f.semana} · ${esc(f.nombre)}</b><span class="muted">Ciclo ${f.ciclo} · ${esc(f.rir)}</span>`)
     : (f ? `<b>Plan completado</b><span class="muted">Semana ${f.semana}</span>` : "");
   document.querySelectorAll("#nav button").forEach(b => b.setAttribute("aria-current", b.dataset.tab===S.tab ? "page" : "false"));
   const v = {hoy:vHoy, entreno:vEntreno, dieta:vDieta, progreso:vProgreso, ajustes:vAjustes}[S.tab];
@@ -951,7 +1025,7 @@ function render(){
 /* ---------- cálculos ---------- */
 function sesionesDeDia(f){
   const nombre = DIAS[parseISO(f).getDay()];
-  return ordenPlan((S.plan||[]).filter(s => s.dia === nombre));
+  return ordenPlan(planDe(f).filter(s => s.dia === nombre));
 }
 function ordenPlan(L){
   return L.slice().sort((a,b) => (DIAS_SEM.indexOf(a.dia) - DIAS_SEM.indexOf(b.dia)) || (TURNOS.indexOf(a.turno) - TURNOS.indexOf(b.turno)) || (a.n - b.n));
@@ -2456,11 +2530,13 @@ async function enviarHoja(manual){
   } finally { enviando = false; }
 }
 /* ---------- hoja: pestañas Sem según el método de series ---------- */
-function textoFase(fz){ return `Ciclo ${fz.ciclo}, semana ${fz.sc}  ·  ${fz.nombre} · ${fz.rir} · ${fz.series}`; }
+function textoFase(fz){ return fz.bloque ? `${fz.bloque}  ·  3 días por semana: pierna + core por la mañana y torso por la tarde · ${fz.rir} · ${fz.series}` : `Ciclo ${fz.ciclo}, semana ${fz.sc}  ·  ${fz.nombre} · ${fz.rir} · ${fz.series}`; }
 function payloadMetodo(){
   const m = obj().metodo || {}, C = ciclo(), semanas = {};
   if (m.tipo !== "hi") return null;
-  for (let n = Math.max(1, +m.desde || 1); n <= C.semanas; n++){
+  // Hasta el final del plan o del último bloque temporal (Navidad), si acaba más tarde
+  const hastaSem = Math.max(C.semanas, ...((S.planDoc || {}).temporales || []).map(t => (fase(t.hasta) || {}).semana || 0));
+  for (let n = Math.max(1, +m.desde || 1); n <= hastaSem; n++){
     // Solo las semanas con el método actual: las anteriores ya están hechas y no se tocan
     const ini = addDias(obj().inicio, (n - 1) * 7), fin = fase(addDias(ini, 6)); if (!fin || !fin.hi || !fin.v2) continue;
     const objetivos = {}, cuatro = [];
@@ -2820,6 +2896,7 @@ const ZONAS_EJ = {
   "Abducción de cadera en máquina":{z:{glu_medio:1}, f:"Abrir las piernas contra resistencia: glúteo medio, la parte lateral y alta de la cadera.", a:"Inclinando el tronco adelante, entra más el glúteo mayor."},
   "Curl femoral tumbado":{z:{femoral:1, gastro:0.5}, f:"Doblar la rodilla con la cadera pegada al banco: femorales en su función de rodilla. Los gemelos ayudan.", a:"Con los pies en punta (sin flexionar el tobillo), el gemelo ayuda menos."},
   "Peso muerto convencional":{z:{glu_mayor:1, femoral:1, lumbar:1, trap_sup:0.5, cuad_lat:0.5, antebrazo:0.5}, f:"Extender la cadera con la barra pegada: glúteo, femorales y lumbares. El trapecio y el antebrazo sujetan la barra.", a:"Peso muerto rumano (rodillas casi quietas): más femorales."},
+  "Peso muerto rumano con barra":{z:{femoral:1, glu_mayor:1, lumbar:0.5, antebrazo:0.5}, f:"Rodillas casi quietas y la cadera hacia atrás: los femorales trabajan estirados y el glúteo extiende la cadera. La lumbar sujeta la espalda recta.", a:"Doblando más las rodillas se parece al peso muerto convencional: entra más glúteo y cuádriceps."},
   "Hip thrust con barra":{z:{glu_mayor:1, femoral:0.5, glu_medio:0.5}, f:"Bloquear la cadera arriba con la barbilla recogida: el ejercicio que más carga el glúteo mayor en contracción.", a:"Pies más lejos: más femorales. Más cerca: más cuádriceps."},
   "Patada de glúteo en polea":{z:{glu_mayor:1, glu_medio:0.5, femoral:0.5}, f:"Empujar atrás y arriba con el tronco fijo: glúteo mayor, sin que la lumbar ayude.", a:"Llevando la pierna atrás y algo hacia fuera: más glúteo medio."},
   "Elevación de talones de pie":{z:{gastro:1, soleo:0.5}, f:"Con la rodilla estirada trabaja sobre todo el gemelo (gastrocnemio), la parte alta de la pantorrilla.", a:""},
