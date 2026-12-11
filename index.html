@@ -420,6 +420,12 @@ hr{border-top-color:rgba(255,255,255,.07)}
 .set.fallo .si .tg-x{color:#fff;background:var(--red,#ff453a);border-radius:6px;padding:1px 4px;font-weight:900}
 .set.fallo .fld{border-color:color-mix(in srgb,var(--red,#ff453a) 55%,var(--line))}
 .set.ap .fld{border-style:dashed;background:#111114}
+.set.prueba .si{color:var(--yellow)}
+.set.prueba .si .tg-x{color:#000;background:var(--yellow);border-radius:6px;padding:1px 4px;font-weight:900}
+.set.prueba .fld{border-color:color-mix(in srgb,var(--yellow) 60%,var(--line))}
+.hint.prueba{border-color:color-mix(in srgb,var(--yellow) 55%,var(--line))}
+.hint.prueba b{color:var(--yellow);display:block;margin-bottom:2px}
+.rir-prueba{color:var(--yellow);font-weight:700}
 /* Base de la app instalada */
 html{-webkit-text-size-adjust:100%;color-scheme:dark}
 body{margin:0;-webkit-tap-highlight-color:transparent;overscroll-behavior-y:none}
@@ -570,7 +576,21 @@ const HI_FASE3 = {
   max: {nombre:"Intensidad máxima", rir:RIR_INT}
 };
 // Esfuerzo de cada serie efectiva (método v2): qué margen dejar y cuál va al fallo
-function esfuerzoSerie(e, f, i, total){
+// 11/12/2026: series de prueba para calibrar los pesos antes del volumen de enero.
+// La última efectiva de cada ejercicio: mismo peso, todas las reps posibles con buena técnica
+// (en básicos con barra, hasta que solo quede 1 limpia) y se apunta el RIR.
+// Semana 12: solo los ejercicios que no salen en el bloque de Navidad. Semanas 13-15 (Navidad): todos.
+const PRUEBA = {desde:"2026-12-14", hasta:"2027-01-10"};
+const SIN_PRUEBA = ["Rueda abdominal", "Elevación de piernas colgado", "Pallof press"];
+function esPrueba(e, fecha){
+  if (!e || !fecha || fecha < PRUEBA.desde || fecha > PRUEBA.hasta) return false;
+  if (!(e.modo === "kg" || e.modo === "corporal" || !e.modo) || clasicoEj(e) || SIN_PRUEBA.includes(e.nombre)) return false;
+  if (temporalDe(fecha)) return true;
+  const nav = new Set(((S.planDoc || {}).temporales || []).flatMap(t => (t.sesiones || []).flatMap(s => (s.ejercicios || []).map(x => x.nombre))));
+  return !nav.has(e.nombre);
+}
+function esfuerzoSerie(e, f, i, total, fecha){
+  if (fecha && i >= total - 1 && esPrueba(e, fecha)) return {t:"PRUEBA", d:aUnoDelFallo(e) ? "serie de prueba: todas las reps hasta que solo te quede 1" : "serie de prueba: todas las reps que puedas", prueba:true};
   if (!f || !f.v2 || !esHI(e, f)) return null;
   if (f.hiFase === "descarga") return {t:"3-4", d:"deja 3-4 reps"};
   if (f.hiFase === "adapt") return {t:"1-2", d:"deja 1-2 reps"};
@@ -1283,10 +1303,10 @@ function vEntreno(){
       const sets = e.series.map((s, si) => {
         const ph = og.series[si] || null;
         const etq = s.ap ? (variasAp ? "A" + (++nAp) : "A") : String(++nEf), nom = s.ap ? "aproximación" : `serie ${nEf}`;
-        const esf = s.ap ? null : esfuerzoSerie(e, f, nEf - 1, totEf);
+        const esf = s.ap ? null : esfuerzoSerie(e, f, nEf - 1, totEf, ed.fecha);
         const phKg = ph && ph.kg ? fmt(ph.kg,2) : (e.modo==="corporal"?"0":"");
-        const phR = ph && ph.reps!=null ? String(ph.reps) : "";
-        return `<div class="set ${solo?"solo":""} ${s.ok?"ok":""} ${s.ap?"ap":""} ${esf || (s.ap && f && f.v2) ? "tg" : ""} ${esf && esf.fallo ? "fallo" : ""}">
+        const phR = esf && esf.prueba ? "máx" : ph && ph.reps!=null ? String(ph.reps) : "";
+        return `<div class="set ${solo?"solo":""} ${s.ok?"ok":""} ${s.ap?"ap":""} ${esf || (s.ap && f && f.v2) ? "tg" : ""} ${esf && esf.fallo ? "fallo" : ""} ${esf && esf.prueba ? "prueba" : ""}">
           <span class="si" title="${s.ap ? "Serie de aproximación" : esf ? esc(esf.d) : ""}">${etq}${esf ? `<small class="tg-x">${esf.t}</small>` : ""}</span>
           ${solo?"":`<label class="fld"><input id="kg-${ei}-${si}" data-in="kg" data-e="${ei}" data-s="${si}" inputmode="decimal" value="${esc(s.kg)}" placeholder="${phKg}" aria-label="Kilos ${nom}"><span>${uKg}</span></label><span class="x">×</span>`}
           <label class="fld"><input id="rp-${ei}-${si}" data-in="reps" data-e="${ei}" data-s="${si}" inputmode="decimal" value="${esc(s.reps)}" placeholder="${phR}" aria-label="${uRep} ${nom}"><span>${uRep}</span></label>
@@ -1298,10 +1318,11 @@ function vEntreno(){
           <button class="iconbtn" data-act="exQuitar" data-e="${ei}" aria-label="Quitar ${esc(e.nombre)} de esta sesión">✕</button></div>
         ${e.modo !== "marca" && e.modo !== "cardio" ? zonasEjHTML(e.nombre) : ""}
         ${objetivoHTML(e, og)}
+        ${esPrueba(e, ed.fecha) && !solo ? `<div class="hint prueba"><b>Serie de prueba (ajuste de pesos)</b><span>La última serie, la marcada como PRUEBA: con el mismo peso, haz todas las reps que puedas con buena técnica${aUnoDelFallo(e) ? " y para cuando solo te quede 1 limpia (básico con barra: nada de fallo)" : ", hasta el fallo"}. Apunta las reps y, abajo, en RIR las que te sobraban (${aUnoDelFallo(e) ? "aquí, 1" : "0 si fallaste de verdad"}). Con eso se calculan tus pesos para el volumen.</span></div>` : ""}
         ${sets}
         <div class="row between">
           <div class="row">${e.modo === "marca" ? "" : `<button class="btn sm" data-act="addSet" data-e="${ei}">+ Serie</button>`}${nEf>1?`<button class="btn sm ghost" data-act="delSet" data-e="${ei}">− Serie</button>`:""}</div>
-          ${solo?"":`<label class="row small muted" style="gap:6px">RIR <select class="tx" style="width:auto;padding:6px 8px" data-in="rir" data-e="${ei}" id="rir-${ei}"><option value="">–</option>${[0,1,2,3,4].map(r => `<option ${String(e.rir)===String(r)?"selected":""}>${r}</option>`).join("")}</select></label>`}
+          ${solo?"":`<label class="row small ${esPrueba(e, ed.fecha) ? "rir-prueba" : "muted"}" style="gap:6px">${esPrueba(e, ed.fecha) ? "RIR de la prueba" : "RIR"} <select class="tx" style="width:auto;padding:6px 8px" data-in="rir" data-e="${ei}" id="rir-${ei}"><option value="">–</option>${[0,1,2,3,4].map(r => `<option ${String(e.rir)===String(r)?"selected":""}>${r}</option>`).join("")}</select></label>`}
         </div>
         <input class="tx small" id="nt-${ei}" data-in="notas" data-e="${ei}" value="${esc(e.notas)}" placeholder="Notas (sensaciones, ajustes de máquina…)">
       </section>`;
@@ -3515,7 +3536,7 @@ function objetivoHTML(e, o){
   const barra = fallo && (v2 ? aUnoDelFallo(e) : lib && BASICO_BARRA.includes(lib.f) && (lib.e === "Barra" || lib.e === "Smith"));
   const nAp = o.ap ? o.ap.length : 0;
   const aviso = o.ai && e.modo !== "cardio" && e.modo !== "tiempo"
-    ? `<div class="muted small">${nAp ? `<b>A</b> = ${nAp > 1 ? "aproximaciones" : "aproximación"}: ${nAp > 1 ? "subiendo de peso, " : ""}ligera${nAp > 1 ? "s" : ""} y sin cansarte${v2 ? " (no se apuntan en la hoja)" : ""}. ` : ""}${o.aiFase === "descarga" ? `Esta semana nada al fallo: que te sobren 3-4 reps${v2 ? " en cada serie" : ""}.` : reintro ? "Semana de reintroducción: deja 1-2 reps en todas las series. Nada al fallo." : !v2 && o.aiFase === "adapt" ? "Las efectivas, a 1 rep del fallo: aprende a reconocerlo." : v2 && barra ? "Todas las efectivas a 1 rep del fallo: para cuando solo te quede una con buena técnica. Este no se lleva al fallo." : v2 ? `${o.nEf > 1 ? "Las primeras efectivas, dejando 0-1 reps. La última (en rojo), " : "La efectiva, "}<b>al fallo</b>: hasta que no salga otra rep con buena técnica.` : barra ? "Básico con barra: para 1 rep antes de que se rompa la técnica (o usa los seguros)." : "Las efectivas, hasta el fallo: hasta que no salga otra rep con buena técnica."}${v2 ? " El número pequeño de cada serie son las reps que te deben sobrar." : ""}</div>` : "";
+    ? `<div class="muted small">${nAp ? `<b>A</b> = ${nAp > 1 ? "aproximaciones" : "aproximación"}: ${nAp > 1 ? "subiendo de peso, " : ""}ligera${nAp > 1 ? "s" : ""} y sin cansarte${v2 ? " (no se apuntan en la hoja)" : ""}. ` : ""}${o.aiFase === "descarga" ? `Esta semana nada al fallo: que te sobren 3-4 reps${v2 ? " en cada serie" : ""}.` : reintro ? "Semana de reintroducción: deja 1-2 reps en todas las series. Nada al fallo." : !v2 && o.aiFase === "adapt" ? "Las efectivas, a 1 rep del fallo: aprende a reconocerlo." : v2 && barra ? "Todas las efectivas a 1 rep del fallo: para cuando solo te quede una con buena técnica. Este no se lleva al fallo." : v2 ? `${o.nEf > 1 ? `Las primeras efectivas, dejando 0-1 reps. La última ${esPrueba(e, S.ed ? S.ed.fecha : "") ? "(PRUEBA, en amarillo)" : "(en rojo)"}, ` : "La efectiva, "}<b>al fallo</b>: hasta que no salga otra rep con buena técnica.` : barra ? "Básico con barra: para 1 rep antes de que se rompa la técnica (o usa los seguros)." : "Las efectivas, hasta el fallo: hasta que no salga otra rep con buena técnica."}${v2 ? " El número pequeño de cada serie son las reps que te deben sobrar." : ""}</div>` : "";
   if (o.tipo === "primera" && !o.ai && (e.modo === "tiempo" || e.modo === "corporal")) return `<div class="hint"><b>Primera vez.</b> Haz ${o.lo ? `${o.lo}${o.hi && o.hi !== o.lo ? "-" + o.hi : ""} ${u}` : "lo que marque el plan"} en cada serie con buena técnica. A partir de la próxima, FIT-ALL te dirá qué toca.</div>`;
   if (o.tipo === "primera" && o.ai && e.modo === "corporal") return `<div class="hint"><b>Primera vez.</b> Haz ${o.lo ? `${o.lo}${o.hi && o.hi !== o.lo ? "-" + o.hi : ""} reps` : "las reps del plan"} en cada serie ${reintro ? "dejando 1-2 en reserva" : o.aiFase === "descarga" ? "con 3-4 de margen" : "como marca cada serie"}. A partir de la próxima, FIT-ALL te dirá qué toca.</div>${aviso}`;
   if (o.tipo === "primera") return `<div class="hint"><b>Primera vez.</b> ${o.ai ? `${nAp > 1 ? `Haz ${nAp} aproximaciones subiendo de peso` : nAp ? "Haz una serie ligera de aproximación" : "Calienta con poco peso"} y después busca un peso con el que llegues ${reintro ? "a 1-2 reps del fallo" : o.aiFase === "descarga" ? "con 3-4 reps de margen" : barra ? "a 1 rep del fallo" : "al fallo"}` : `Elige un peso con el que te queden ${esc(fase(S.ed.fecha)?.rir || "2 reps de margen")}`}${o.lo ? ` haciendo ${o.lo}${o.hi && o.hi !== o.lo ? "-" + o.hi : ""} ${u}` : ""}. A partir de la próxima, FIT-ALL te dirá qué peso poner.</div>${aviso}`;
