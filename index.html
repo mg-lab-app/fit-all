@@ -2552,6 +2552,14 @@ async function enviarHoja(manual){
 }
 /* ---------- hoja: pestañas Sem según el método de series ---------- */
 function textoFase(fz){ return fz.bloque ? `${fz.bloque}  ·  3 días por semana: pierna + core por la mañana y torso por la tarde · ${fz.rir} · ${fz.series}` : `Ciclo ${fz.ciclo}, semana ${fz.sc}  ·  ${fz.nombre} · ${fz.rir} · ${fz.series}`; }
+// Avisos que se añaden a la descripción de la semana en la hoja (clave: lunes de la semana)
+const PRUEBA_TXT = "AJUSTE DE PESOS: la última serie de cada ejercicio es una serie de prueba (todas las reps posibles con el mismo peso; en básicos con barra, hasta que quede 1) y se apunta el RIR";
+const NOTA_HOJA = {
+  "2026-12-14": "Esta semana no hay descarga: la hace el bloque de Navidad (semanas 13-15)  ·  AJUSTE DE PESOS: en los ejercicios con el nombre en dorado, la última serie es una serie de prueba (todas las reps posibles con el mismo peso; en básicos con barra, hasta que quede 1) y se apunta el RIR",
+  "2026-12-21": "Festivos: jueves 24 y viernes 25  ·  " + PRUEBA_TXT,
+  "2026-12-28": "Festivos: jueves 31 y viernes 1  ·  " + PRUEBA_TXT,
+  "2027-01-04": "Festivos: martes 5 y miércoles 6 · entrenas lunes, jueves y viernes  ·  Desde el lunes 11 de enero vuelve la rutina normal  ·  " + PRUEBA_TXT
+};
 function payloadMetodo(){
   const m = obj().metodo || {}, C = ciclo(), semanas = {};
   if (m.tipo !== "hi") return null;
@@ -2582,7 +2590,7 @@ function payloadMetodo(){
         }
       });
     });
-    semanas[n] = {fase: textoFase(fin), objetivos, cuatro, columnas: fin.v2 && todasV2 ? "series" : ""};
+    semanas[n] = {fase: textoFase(fin) + (NOTA_HOJA[ini] ? "  ·  " + NOTA_HOJA[ini] : ""), objetivos, cuatro, columnas: fin.v2 && todasV2 ? "series" : ""};
   }
   return {desde: +m.desde || 1, semanas};
 }
