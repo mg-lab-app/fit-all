@@ -940,6 +940,7 @@ const ESPALDA = {
   "Jalón al pecho": ["ancho", "ANCHURA", "dorsal bajo · agarre neutro cerrado, codos pegados"],
   "Pullover en polea alta": ["ancho", "ANCHURA", "dorsal aislado · brazos casi rectos"],
   "Remo con mancuerna a una mano": ["ancho", "ANCHURA", "dorsal bajo · codo pegado hacia la cadera"],
+  "Remo en polea a una mano": ["ancho", "ANCHURA", "dorsal bajo · codo pegado hacia la cadera, estira delante"],
   "Remo con barra": ["grosor", "GROSOR", "espalda media y dorsal · codos a 45°"],
   "Remo sentado en polea baja": ["grosor", "GROSOR", "espalda alta y media · agarre ancho, codos abiertos"],
   "Face pull": ["grosor", "GROSOR", "espalda alta y deltoide posterior · codos altos"],
@@ -958,6 +959,16 @@ function agarresEspalda(){
   d.sesiones = poner(d.sesiones);
   (d.temporales || []).forEach(t => { t.sesiones = poner(t.sesiones); });
   lsSet("fitall_agarres_espalda", 1);
+  S.plan = planDe(hoyISO()); guardarPlanDoc();
+}
+// 19/12/2026: el remo con mancuerna a una mano pasa a remo en polea a una mano (misma función, dorsal bajo,
+// pero la polea mantiene la tensión con el dorsal estirado). Solo en el ciclo 3 (Tirón B); en Navidad no sale.
+const REMO_POLEA_1 = {nombre:"Remo en polea a una mano", modo:"kg", objetivo:"3 × 10-12 / lado", descanso:"60-90 s", aprox:0, antes:[],
+  tecnica:"Polea a la altura del pecho o un poco por debajo, agarre neutro a una mano. Delante, deja que el hombro se vaya un poco hacia la polea para estirar el dorsal; tira con el codo pegado al cuerpo hacia la cadera, sin girar el tronco. Todas las reps de un lado y luego las del otro."};
+function remoPolea(){
+  const d = S.planDoc || {}; if (!d.desde || lsGet("fitall_remo_polea")) return;
+  d.sesiones = (d.sesiones || []).map(s => Object.assign({}, s, {ejercicios: (s.ejercicios || []).map(e => e.nombre === "Remo con mancuerna a una mano" ? Object.assign({}, REMO_POLEA_1) : e)}));
+  lsSet("fitall_remo_polea", 1);
   S.plan = planDe(hoyISO()); guardarPlanDoc();
 }
 // 08/12/2026: bloque de Navidad (21/12/2026-10/01/2027). Solo trabaja 3 días por semana (mañana y tarde):
@@ -1020,7 +1031,7 @@ function bloqueNavidad(){
 }
 function migrarPlan(){
   const d = S.planDoc || {};
-  if (d.desde){ equilibrioC3(); equilibrioHoja(); bloqueNavidad(); cambiosSem12(); bayesiano(); posterior(); agarresEspalda(); return; }    // ya tiene el ciclo 3
+  if (d.desde){ equilibrioC3(); equilibrioHoja(); bloqueNavidad(); cambiosSem12(); bayesiano(); posterior(); agarresEspalda(); remoPolea(); return; }    // ya tiene el ciclo 3
   S.plan = d.sesiones || [];
   const P = S.plan;
   if (!P.length) return;
@@ -1031,7 +1042,7 @@ function migrarPlan(){
   S.planDoc = {sesiones: JSON.parse(JSON.stringify(PLAN_C3)), desde: C3_DESDE, anteriores: [{hasta: addDias(C3_DESDE, -1), sesiones: S.plan}]};
   S.plan = planDe(hoyISO());
   guardarPlanDoc();
-  equilibrioC3(); equilibrioHoja(); bloqueNavidad(); cambiosSem12(); bayesiano(); posterior(); agarresEspalda();
+  equilibrioC3(); equilibrioHoja(); bloqueNavidad(); cambiosSem12(); bayesiano(); posterior(); agarresEspalda(); remoPolea();
 }
 async function init(){
   render();
@@ -3036,6 +3047,7 @@ const ZONAS_EJ = {
   "Jalón al pecho":{z:{dorsal_bajo:1, dorsal_alto:0.5, esp_media:0.5, braquial:0.5}, f:"Agarre neutro cerrado y codos pegados bajando hacia las caderas: el dorsal trabaja en todo su recorrido, sobre todo la parte baja que llega a la cintura (anchura).", a:"Con agarre prono ancho entra más el dorsal alto y el redondo mayor, como en las dominadas."},
   "Remo con barra":{z:{esp_media:1, dorsal_bajo:1, del_post:0.5, lumbar:0.5, braquial:0.5}, f:"Agarre prono a la anchura de los hombros, codos a 45° y tirando al ombligo: reparte entre espalda media y dorsal bajo. Las lumbares sujetan el tronco.", a:"Codos más abiertos y hacia el pecho: más espalda media. Agarre supino y codos pegados: más dorsal bajo."},
   "Remo sentado en polea baja":{z:{esp_media:1, del_post:1, dorsal_alto:0.5, braquial:0.5}, f:"Barra recta, agarre prono ancho y codos abiertos (60-70°) hacia la parte baja del pecho: espalda media (romboides y trapecio medio) y deltoide posterior, el «grosor» de la espalda.", a:"Con el triángulo (neutro) y los codos pegados tirando al ombligo: dorsal bajo."},
+  "Remo en polea a una mano":{z:{dorsal_bajo:1, dorsal_alto:0.5, esp_media:0.5, braquial:0.5}, f:"Codo pegado tirando hacia la cadera: dorsal bajo. La polea sigue cargando con el brazo estirado delante, donde la mancuerna apenas pesa.", a:"Codo abierto tirando hacia el pecho: espalda media y deltoide posterior."},
   "Remo con mancuerna a una mano":{z:{dorsal_bajo:1, dorsal_alto:0.5, esp_media:0.5, braquial:0.5}, f:"Agarre neutro, codo pegado y tirando hacia la cadera: dorsal bajo, la parte de la espalda que llega a la cintura.", a:"Codo abierto tirando hacia el pecho: espalda media y deltoide posterior."},
   "Pullover en polea alta":{z:{dorsal_bajo:1, dorsal_alto:0.5, tri_larga:0.5}, f:"Codos casi rectos bajando hasta los muslos: el dorsal trabaja solo, sin ayuda del bíceps, sobre todo su parte baja.", a:""},
   "Pájaros con mancuernas en banco inclinado":{z:{del_post:1, esp_media:0.5}, f:"Con el pecho apoyado no hay impulso con la espalda: los brazos se abren hacia los lados y trabaja el deltoide posterior.", a:"Abriendo hacia atrás y juntando escápulas entra más la espalda media."},
