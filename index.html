@@ -904,6 +904,18 @@ function cambiosSem12(){
   lsSet("fitall_cambios_sem12", 1);
   S.plan = planDe(hoyISO()); guardarPlanDoc();
 }
+// 19/12/2026: curl bayesiano en polea (de espaldas a la polea, brazo por detrás del cuerpo: bíceps estirado).
+// Ciclo 3: sustituye al predicador del Tirón B. Navidad: sustituye al curl martillo del Torso 3, para aprenderlo y calibrarlo.
+const BAYESIANO = {nombre:"Curl bayesiano en polea", modo:"kg", objetivo:"3 × 10-15 / brazo", descanso:"60 s", aprox:0,
+  tecnica:"De espaldas a la polea baja, agarre a una mano y un paso adelante. Deja que el brazo se vaya por detrás del cuerpo hasta notar el bíceps estirado; sube sin adelantar el codo, aprieta arriba y baja despacio. Todas las reps de un brazo y luego las del otro."};
+function bayesiano(){
+  const d = S.planDoc || {}; if (!d.desde || lsGet("fitall_bayesiano")) return;
+  const poner = (L, viejo) => (L || []).map(s => Object.assign({}, s, {ejercicios: (s.ejercicios || []).map(e => e.nombre === viejo ? Object.assign({}, BAYESIANO) : e)}));
+  d.sesiones = poner(d.sesiones, "Curl en banco predicador (barra Z)");
+  (d.temporales || []).forEach(t => { t.sesiones = poner(t.sesiones, "Curl martillo alterno"); });
+  lsSet("fitall_bayesiano", 1);
+  S.plan = planDe(hoyISO()); guardarPlanDoc();
+}
 // 08/12/2026: bloque de Navidad (21/12/2026-10/01/2027). Solo trabaja 3 días por semana (mañana y tarde):
 // pierna + core por la mañana y torso por la tarde. Cada músculo 3 veces por semana con menos series por sesión.
 // Del 21/12 al 3/1 los días son lunes, martes y miércoles; del 4 al 10/1, lunes, jueves y viernes.
@@ -964,7 +976,7 @@ function bloqueNavidad(){
 }
 function migrarPlan(){
   const d = S.planDoc || {};
-  if (d.desde){ equilibrioC3(); equilibrioHoja(); bloqueNavidad(); cambiosSem12(); return; }    // ya tiene el ciclo 3
+  if (d.desde){ equilibrioC3(); equilibrioHoja(); bloqueNavidad(); cambiosSem12(); bayesiano(); return; }    // ya tiene el ciclo 3
   S.plan = d.sesiones || [];
   const P = S.plan;
   if (!P.length) return;
@@ -975,7 +987,7 @@ function migrarPlan(){
   S.planDoc = {sesiones: JSON.parse(JSON.stringify(PLAN_C3)), desde: C3_DESDE, anteriores: [{hasta: addDias(C3_DESDE, -1), sesiones: S.plan}]};
   S.plan = planDe(hoyISO());
   guardarPlanDoc();
-  equilibrioC3(); equilibrioHoja(); bloqueNavidad(); cambiosSem12();
+  equilibrioC3(); equilibrioHoja(); bloqueNavidad(); cambiosSem12(); bayesiano();
 }
 async function init(){
   render();
@@ -2990,6 +3002,7 @@ const ZONAS_EJ = {
   "Elevaciones laterales":{z:{del_lat:1, trap_sup:0.5}, f:"Subir los brazos por los lados hasta la altura del hombro: deltoide lateral, el que da anchura a los hombros.", a:"Si subes por encima del hombro o encoges, el trapecio se lleva el trabajo."},
   "Elevación lateral en polea a una mano":{z:{del_lat:1}, f:"Con el cable por delante del cuerpo, la tensión empieza desde abajo: deltoide lateral en todo el recorrido.", a:""},
   "Curl con barra":{z:{bic_corta:1, bic_larga:1, braquial:0.5}, f:"Agarre supino a la anchura de los hombros: las dos cabezas del bíceps por igual.", a:"Agarre más ancho: más cabeza corta. Más cerrado: más cabeza larga."},
+  "Curl bayesiano en polea":{z:{bic_larga:1, bic_corta:0.5, braquial:0.5}, f:"Con el brazo por detrás del cuerpo, el bíceps (sobre todo la cabeza larga) trabaja estirado y la polea mantiene la tensión justo ahí, donde la mancuerna apenas carga.", a:"Cuanto más atrás se va el brazo, más estiramiento."},
   "Curl martillo alterno":{z:{braquial:1, bic_larga:0.5, antebrazo:0.5}, f:"Agarre neutro (pulgares arriba): braquial y braquiorradial, que empujan el bíceps hacia arriba y engordan el brazo.", a:""},
   "Curl en banco predicador (barra Z)":{z:{bic_corta:1, braquial:0.5}, f:"Con las axilas pegadas al cojín y el brazo por delante del cuerpo: cabeza corta (la parte interior del bíceps).", a:"Curl inclinado en banco (brazos por detrás del cuerpo): cabeza larga."},
   "Curl en polea baja (superserie A)":{z:{bic_corta:1, bic_larga:0.5}, f:"Tensión constante del cable con agarre supino: bíceps, sobre todo cabeza corta.", a:""},
