@@ -863,6 +863,47 @@ function equilibrioHoja(){
   lsSet("fitall_equilibrio_hoja", 1);
   if (hecho){ S.plan = planDe(hoyISO()); guardarPlanDoc(); }
 }
+// 19/12/2026: cambios pedidos tras la semana 12. «antes» mantiene el historial (pesos de referencia) del nombre viejo.
+// En todas las rutinas (ciclo 3 y Navidad): extensión por encima de la cabeza a una mano, press militar sentado y
+// crunch declinado con disco. Solo en el ciclo 3 (vuelve el 11/01): tríceps hacia abajo en polea el jueves (los dos
+// de tríceps eran por encima de la cabeza), hip thrust en máquina, zancada en Smith y dominadas a 1 del fallo.
+const CAMBIOS_SEM12 = {
+  todas: {
+    "Extensión en polea por encima de la cabeza (cuerda)": {nombre:"Extensión en polea por encima de la cabeza a una mano", antes:["Extensión en polea por encima de la cabeza (cuerda)"],
+      tecnica:"De espaldas a la polea, agarre a una mano con el brazo pegado a la cabeza y el codo apuntando arriba. Baja la mano por detrás de la cabeza hasta notar el estiramiento y estira el codo sin mover el brazo."},
+    "Press militar de pie": {nombre:"Press militar sentado con barra", antes:["Press militar de pie"],
+      tecnica:"Sentado en banco con el respaldo vertical y los pies firmes. Barra desde la clavícula hasta estirar los brazos por encima de la cabeza, sin arquear la lumbar ni despegar la espalda del respaldo."},
+    "Crunch en polea alta": {nombre:"Crunch declinado con disco", modo:"kg",
+      tecnica:"En banco declinado, disco abrazado contra el pecho. Sube enrollando la columna (sin tirar del cuello) hasta despegar la espalda baja solo un poco, y baja despacio sin apoyar del todo."}
+  },
+  ciclo: {
+    "Extensión sobre la cabeza con mancuerna": {nombre:"Extensión en polea alta con cuerda", antes:[], aprox:0,
+      tecnica:"Codos pegados al cuerpo y quietos. Empuja la cuerda hacia abajo y separa las manos al final; sube hasta que el antebrazo pase de la horizontal."},
+    "Hip thrust con barra": {nombre:"Hip thrust en máquina", fallo:null,
+      tecnica:"Espalda alta apoyada en el respaldo y pies a la anchura de las caderas. Sube la cadera apretando el glúteo hasta quedar en línea con el tronco, aguanta 1 s y baja controlando."},
+    "Zancada hacia atrás con mancuernas": {nombre:"Zancada en máquina Smith", objetivo:"3 × 10-12 / pierna",
+      tecnica:"Barra de la Smith en la espalda. Da un paso largo atrás y baja la rodilla de atrás casi hasta el suelo, con el tronco recto; sube empujando con el talón de la pierna de delante. Todas las reps de una pierna y luego las de la otra."},
+    "Dominadas": {fallo:"a1", descanso:"3 min",
+      tecnica:"Agarre prono algo más ancho que los hombros. Baja hasta estirar los brazos del todo y sube hasta pasar la barbilla de la barra, sin balanceo. Sin lastre hasta hacer 8 limpias en todas las series."}
+  }
+};
+function aplicarCambios(L, mapa){
+  return (L || []).map(s => Object.assign({}, s, {ejercicios: (s.ejercicios || []).map(e => {
+    const c = mapa[e.nombre]; if (!c) return e;
+    const x = Object.assign({}, e, c);
+    if (c.fallo === null) delete x.fallo;
+    if (c.antes && !c.antes.length) delete x.antes;
+    delete x.hoja; delete x.zonas;
+    return x;
+  })}));
+}
+function cambiosSem12(){
+  const d = S.planDoc || {}; if (!d.desde || lsGet("fitall_cambios_sem12")) return;
+  d.sesiones = aplicarCambios(aplicarCambios(d.sesiones, CAMBIOS_SEM12.todas), CAMBIOS_SEM12.ciclo);
+  (d.temporales || []).forEach(t => { t.sesiones = aplicarCambios(t.sesiones, CAMBIOS_SEM12.todas); });
+  lsSet("fitall_cambios_sem12", 1);
+  S.plan = planDe(hoyISO()); guardarPlanDoc();
+}
 // 08/12/2026: bloque de Navidad (21/12/2026-10/01/2027). Solo trabaja 3 días por semana (mañana y tarde):
 // pierna + core por la mañana y torso por la tarde. Cada músculo 3 veces por semana con menos series por sesión.
 // Del 21/12 al 3/1 los días son lunes, martes y miércoles; del 4 al 10/1, lunes, jueves y viernes.
@@ -923,7 +964,7 @@ function bloqueNavidad(){
 }
 function migrarPlan(){
   const d = S.planDoc || {};
-  if (d.desde){ equilibrioC3(); equilibrioHoja(); bloqueNavidad(); return; }    // ya tiene el ciclo 3
+  if (d.desde){ equilibrioC3(); equilibrioHoja(); bloqueNavidad(); cambiosSem12(); return; }    // ya tiene el ciclo 3
   S.plan = d.sesiones || [];
   const P = S.plan;
   if (!P.length) return;
@@ -934,7 +975,7 @@ function migrarPlan(){
   S.planDoc = {sesiones: JSON.parse(JSON.stringify(PLAN_C3)), desde: C3_DESDE, anteriores: [{hasta: addDias(C3_DESDE, -1), sesiones: S.plan}]};
   S.plan = planDe(hoyISO());
   guardarPlanDoc();
-  equilibrioC3(); equilibrioHoja(); bloqueNavidad();
+  equilibrioC3(); equilibrioHoja(); bloqueNavidad(); cambiosSem12();
 }
 async function init(){
   render();
@@ -2926,6 +2967,11 @@ const ZONAS_EJ = {
   "Curl femoral tumbado":{z:{femoral:1, gastro:0.5}, f:"Doblar la rodilla con la cadera pegada al banco: femorales en su función de rodilla. Los gemelos ayudan.", a:"Con los pies en punta (sin flexionar el tobillo), el gemelo ayuda menos."},
   "Peso muerto convencional":{z:{glu_mayor:1, femoral:1, lumbar:1, trap_sup:0.5, cuad_lat:0.5, antebrazo:0.5}, f:"Extender la cadera con la barra pegada: glúteo, femorales y lumbares. El trapecio y el antebrazo sujetan la barra.", a:"Peso muerto rumano (rodillas casi quietas): más femorales."},
   "Peso muerto rumano con barra":{z:{femoral:1, glu_mayor:1, lumbar:0.5, antebrazo:0.5}, f:"Rodillas casi quietas y la cadera hacia atrás: los femorales trabajan estirados y el glúteo extiende la cadera. La lumbar sujeta la espalda recta.", a:"Doblando más las rodillas se parece al peso muerto convencional: entra más glúteo y cuádriceps."},
+  "Extensión en polea por encima de la cabeza a una mano":{z:{tri_larga:1, tri_lat:0.5}, f:"Con el brazo por encima de la cabeza, la cabeza larga del tríceps trabaja estirada.", a:"Más estiramiento cuanto más baja la mano detrás de la cabeza."},
+  "Press militar sentado con barra":{z:{del_ant:1, del_lat:0.5, tri_lat:0.5, pec_sup:0.5}, f:"Empuje vertical: deltoides frontal y tríceps; sentado la espalda va apoyada y se puede cargar más.", a:"Con el respaldo vertical se evita arquear la lumbar."},
+  "Crunch declinado con disco":{z:{abd_sup:1, abd_inf:0.5}, f:"Enrollar la columna contra la resistencia del disco: recto abdominal.", a:"Cuanto más inclinado el banco, más difícil."},
+  "Hip thrust en máquina":{z:{glu_mayor:1, femoral:0.5, glu_medio:0.5}, f:"Extensión de cadera con la máquina guiando el recorrido: glúteo mayor.", a:"Pies más adelantados = más femoral; más cerca = más cuádriceps."},
+  "Zancada en máquina Smith":{z:{glu_mayor:1, cuad_med:0.5, cuad_lat:0.5, cuad_recto:0.5}, f:"Paso atrás guiado: cuádriceps y glúteo de la pierna de delante sin tener que equilibrarte.", a:"Paso más largo = más glúteo; más corto = más cuádriceps."},
   "Hip thrust con barra":{z:{glu_mayor:1, femoral:0.5, glu_medio:0.5}, f:"Bloquear la cadera arriba con la barbilla recogida: el ejercicio que más carga el glúteo mayor en contracción.", a:"Pies más lejos: más femorales. Más cerca: más cuádriceps."},
   "Patada de glúteo en polea":{z:{glu_mayor:1, glu_medio:0.5, femoral:0.5}, f:"Empujar atrás y arriba con el tronco fijo: glúteo mayor, sin que la lumbar ayude.", a:"Llevando la pierna atrás y algo hacia fuera: más glúteo medio."},
   "Elevación de talones de pie":{z:{gastro:1, soleo:0.5}, f:"Con la rodilla estirada trabaja sobre todo el gemelo (gastrocnemio), la parte alta de la pantorrilla.", a:""},
