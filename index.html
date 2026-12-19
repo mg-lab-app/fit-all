@@ -916,6 +916,19 @@ function bayesiano(){
   lsSet("fitall_bayesiano", 1);
   S.plan = planDe(hoyISO()); guardarPlanDoc();
 }
+// 19/12/2026: más hombro posterior (de 6 a 9 series directas por semana, en 3 días).
+// Ciclo 3: pájaros con mancuernas con el pecho apoyado al final del Tirón A. Navidad: face pull al final del Torso 1.
+const PAJAROS_INCL = {nombre:"Pájaros con mancuernas en banco inclinado", modo:"kg", objetivo:"3 × 15-20", descanso:"60 s", aprox:0,
+  tecnica:"Pecho apoyado en el banco a unos 30-45°. Brazos casi rectos: ábrelos hacia los lados (como si quisieras tocar las paredes), meñiques por delante y 1 s de pausa arriba. Sin subir los hombros hacia las orejas. En la última serie, al fallar, 3-4 medias repeticiones."};
+function posterior(){
+  const d = S.planDoc || {}; if (!d.desde || lsGet("fitall_posterior")) return;
+  const fp = Object.assign({modo:"kg", aprox:0}, clone(PLAN_C3.flatMap(s => s.ejercicios).find(e => e.nombre === "Face pull") || {nombre:"Face pull", objetivo:"3 × 15-20", descanso:"60 s"}));
+  const anadir = (L, n, ej) => (L || []).map(s => s.n !== n || (s.ejercicios || []).some(e => e.nombre === ej.nombre) ? s : Object.assign({}, s, {ejercicios: (s.ejercicios || []).concat([Object.assign({}, ej)])}));
+  d.sesiones = anadir(d.sesiones, 3, PAJAROS_INCL);
+  (d.temporales || []).forEach(t => { t.sesiones = anadir(t.sesiones, 2, fp); });
+  lsSet("fitall_posterior", 1);
+  S.plan = planDe(hoyISO()); guardarPlanDoc();
+}
 // 08/12/2026: bloque de Navidad (21/12/2026-10/01/2027). Solo trabaja 3 días por semana (mañana y tarde):
 // pierna + core por la mañana y torso por la tarde. Cada músculo 3 veces por semana con menos series por sesión.
 // Del 21/12 al 3/1 los días son lunes, martes y miércoles; del 4 al 10/1, lunes, jueves y viernes.
@@ -976,7 +989,7 @@ function bloqueNavidad(){
 }
 function migrarPlan(){
   const d = S.planDoc || {};
-  if (d.desde){ equilibrioC3(); equilibrioHoja(); bloqueNavidad(); cambiosSem12(); bayesiano(); return; }    // ya tiene el ciclo 3
+  if (d.desde){ equilibrioC3(); equilibrioHoja(); bloqueNavidad(); cambiosSem12(); bayesiano(); posterior(); return; }    // ya tiene el ciclo 3
   S.plan = d.sesiones || [];
   const P = S.plan;
   if (!P.length) return;
@@ -987,7 +1000,7 @@ function migrarPlan(){
   S.planDoc = {sesiones: JSON.parse(JSON.stringify(PLAN_C3)), desde: C3_DESDE, anteriores: [{hasta: addDias(C3_DESDE, -1), sesiones: S.plan}]};
   S.plan = planDe(hoyISO());
   guardarPlanDoc();
-  equilibrioC3(); equilibrioHoja(); bloqueNavidad(); cambiosSem12(); bayesiano();
+  equilibrioC3(); equilibrioHoja(); bloqueNavidad(); cambiosSem12(); bayesiano(); posterior();
 }
 async function init(){
   render();
@@ -2994,6 +3007,7 @@ const ZONAS_EJ = {
   "Remo sentado en polea baja":{z:{esp_media:1, del_post:1, dorsal_alto:0.5, braquial:0.5}, f:"Barra recta, agarre prono ancho y codos abiertos (60-70°) hacia la parte baja del pecho: espalda media (romboides y trapecio medio) y deltoide posterior, el «grosor» de la espalda.", a:"Con el triángulo (neutro) y los codos pegados tirando al ombligo: dorsal bajo."},
   "Remo con mancuerna a una mano":{z:{dorsal_bajo:1, dorsal_alto:0.5, esp_media:0.5, braquial:0.5}, f:"Agarre neutro, codo pegado y tirando hacia la cadera: dorsal bajo, la parte de la espalda que llega a la cintura.", a:"Codo abierto tirando hacia el pecho: espalda media y deltoide posterior."},
   "Pullover en polea alta":{z:{dorsal_bajo:1, dorsal_alto:0.5, tri_larga:0.5}, f:"Codos casi rectos bajando hasta los muslos: el dorsal trabaja solo, sin ayuda del bíceps, sobre todo su parte baja.", a:""},
+  "Pájaros con mancuernas en banco inclinado":{z:{del_post:1, esp_media:0.5}, f:"Con el pecho apoyado no hay impulso con la espalda: los brazos se abren hacia los lados y trabaja el deltoide posterior.", a:"Abriendo hacia atrás y juntando escápulas entra más la espalda media."},
   "Face pull":{z:{del_post:1, esp_media:1, trap_sup:0.5}, f:"Polea a la altura de la cara y abriendo los codos: deltoide posterior y espalda media. Cuida la salud del hombro.", a:""},
   "Pájaros en polea":{z:{del_post:1, esp_media:0.5}, f:"Cables cruzados y brazos casi rectos abriendo atrás: deltoide posterior.", a:"Si juntas mucho las escápulas al final, entra más la espalda media."},
   "Pájaros en contractor inverso":{z:{del_post:1, esp_media:0.5}, f:"Brazos casi rectos abriendo hacia atrás: deltoide posterior.", a:""},
