@@ -412,6 +412,10 @@ hr{border-top-color:rgba(255,255,255,.07)}
 .wk-ph svg{width:18px;height:18px}
 .agarre{margin-top:4px;padding:6px 9px;border-radius:10px;background:var(--surface-2);color:var(--fg);line-height:1.35}
 .agarre b{color:var(--neon)}
+.esp-rol{display:inline-flex;gap:6px;align-items:baseline;margin-top:5px;padding:4px 9px;border-radius:10px;line-height:1.3;font-size:12px;font-weight:800;letter-spacing:.02em;border:1px solid}
+.esp-rol span{font-weight:600;letter-spacing:0;opacity:.9}
+.esp-ancho{color:var(--blue);border-color:color-mix(in srgb,var(--blue) 60%,transparent);background:color-mix(in srgb,var(--blue) 12%,transparent)}
+.esp-grosor{color:var(--warn);border-color:color-mix(in srgb,var(--warn) 60%,transparent);background:color-mix(in srgb,var(--warn) 12%,transparent)}
 .set.tg{grid-template-columns:38px 1fr 14px 1fr 44px}
 .set.tg.solo{grid-template-columns:38px 1fr 44px}
 .set .si{display:flex;flex-direction:column;align-items:center;line-height:1.05}
@@ -929,6 +933,33 @@ function posterior(){
   lsSet("fitall_posterior", 1);
   S.plan = planDe(hoyISO()); guardarPlanDoc();
 }
+// 19/12/2026: papel de cada tirón en la espalda. ANCHURA = dorsal y redondo mayor (la «V»).
+// GROSOR = trapecio, romboides, deltoide posterior y lumbares (el volumen visto de lado). Se muestra como chip bajo el nombre.
+const ESPALDA = {
+  "Dominadas": ["ancho", "ANCHURA", "dorsal alto y redondo mayor · agarre prono ancho"],
+  "Jalón al pecho": ["ancho", "ANCHURA", "dorsal bajo · agarre neutro cerrado, codos pegados"],
+  "Pullover en polea alta": ["ancho", "ANCHURA", "dorsal aislado · brazos casi rectos"],
+  "Remo con mancuerna a una mano": ["ancho", "ANCHURA", "dorsal bajo · codo pegado hacia la cadera"],
+  "Remo con barra": ["grosor", "GROSOR", "espalda media y dorsal · codos a 45°"],
+  "Remo sentado en polea baja": ["grosor", "GROSOR", "espalda alta y media · agarre ancho, codos abiertos"],
+  "Face pull": ["grosor", "GROSOR", "espalda alta y deltoide posterior · codos altos"],
+  "Pájaros en polea": ["grosor", "GROSOR", "deltoide posterior y trapecio medio"],
+  "Pájaros con mancuernas en banco inclinado": ["grosor", "GROSOR", "deltoide posterior y trapecio medio"],
+  "Encogimientos": ["grosor", "GROSOR", "trapecio superior · parte alta"],
+  "Peso muerto convencional": ["grosor", "GROSOR", "lumbares y trapecio · parte baja"],
+  "Peso muerto rumano con barra": ["grosor", "GROSOR", "lumbares · parte baja (además de femoral y glúteo)"]
+};
+const espaldaChip = n => { const r = ESPALDA[n]; return r ? `<div class="esp-rol esp-${r[0]}">${r[1]} <span>${esc(r[2])}</span></div>` : ""; };
+// El jalón deja de repetir el agarre ancho de las dominadas: neutro cerrado para trabajar el dorsal en todo su recorrido.
+const JALON_TEC = "Agarre neutro cerrado (triángulo o asas en V; si no hay, supino a la anchura de los hombros). Codos pegados al cuerpo: bájalos hacia las caderas y lleva el agarre a la parte baja del pecho, con el pecho alto. Arriba deja que el dorsal se estire del todo.";
+function agarresEspalda(){
+  const d = S.planDoc || {}; if (!d.desde || lsGet("fitall_agarres_espalda")) return;
+  const poner = L => (L || []).map(s => Object.assign({}, s, {ejercicios: (s.ejercicios || []).map(e => e.nombre === "Jalón al pecho" ? Object.assign({}, e, {tecnica:JALON_TEC}) : e)}));
+  d.sesiones = poner(d.sesiones);
+  (d.temporales || []).forEach(t => { t.sesiones = poner(t.sesiones); });
+  lsSet("fitall_agarres_espalda", 1);
+  S.plan = planDe(hoyISO()); guardarPlanDoc();
+}
 // 08/12/2026: bloque de Navidad (21/12/2026-10/01/2027). Solo trabaja 3 días por semana (mañana y tarde):
 // pierna + core por la mañana y torso por la tarde. Cada músculo 3 veces por semana con menos series por sesión.
 // Del 21/12 al 3/1 los días son lunes, martes y miércoles; del 4 al 10/1, lunes, jueves y viernes.
@@ -989,7 +1020,7 @@ function bloqueNavidad(){
 }
 function migrarPlan(){
   const d = S.planDoc || {};
-  if (d.desde){ equilibrioC3(); equilibrioHoja(); bloqueNavidad(); cambiosSem12(); bayesiano(); posterior(); return; }    // ya tiene el ciclo 3
+  if (d.desde){ equilibrioC3(); equilibrioHoja(); bloqueNavidad(); cambiosSem12(); bayesiano(); posterior(); agarresEspalda(); return; }    // ya tiene el ciclo 3
   S.plan = d.sesiones || [];
   const P = S.plan;
   if (!P.length) return;
@@ -1000,7 +1031,7 @@ function migrarPlan(){
   S.planDoc = {sesiones: JSON.parse(JSON.stringify(PLAN_C3)), desde: C3_DESDE, anteriores: [{hasta: addDias(C3_DESDE, -1), sesiones: S.plan}]};
   S.plan = planDe(hoyISO());
   guardarPlanDoc();
-  equilibrioC3(); equilibrioHoja(); bloqueNavidad(); cambiosSem12(); bayesiano(); posterior();
+  equilibrioC3(); equilibrioHoja(); bloqueNavidad(); cambiosSem12(); bayesiano(); posterior(); agarresEspalda();
 }
 async function init(){
   render();
@@ -1379,7 +1410,7 @@ function vEntreno(){
           <button class="chk" data-act="check" data-e="${ei}" data-s="${si}" aria-label="${nom} hecha" aria-pressed="${!!s.ok}">✓</button>
         </div>`; }).join("");
       html += `<section class="card ex">
-        <div class="ex-h">${lib ? `<button class="ej-mini" data-act="verEj" data-n="${esc(e.nombre)}" aria-label="Cómo se hace ${esc(e.nombre)}">${animEj(lib) || fotoEj(lib)}</button>` : ""}<div class="grow"><h3>${esc(e.nombre)}</h3><div class="ex-meta">${esc([objetivoTxt(e, f), e.descanso && e.descanso !== "—" ? "descanso " + e.descanso : ""].filter(Boolean).join(" · "))}</div>${pe.agarre ? `<div class="agarre small"><b>✋ Agarre:</b> ${esc(pe.agarre)}</div>` : pe.tecnica ? `<div class="agarre small"><b>✋ Agarre y técnica:</b> ${esc(pe.tecnica)}</div>` : ""}${pe.nota ? `<div class="muted small" style="margin-top:2px">${esc(pe.nota)}</div>` : ""}
+        <div class="ex-h">${lib ? `<button class="ej-mini" data-act="verEj" data-n="${esc(e.nombre)}" aria-label="Cómo se hace ${esc(e.nombre)}">${animEj(lib) || fotoEj(lib)}</button>` : ""}<div class="grow"><h3>${esc(e.nombre)}</h3>${espaldaChip(e.nombre)}<div class="ex-meta">${esc([objetivoTxt(e, f), e.descanso && e.descanso !== "—" ? "descanso " + e.descanso : ""].filter(Boolean).join(" · "))}</div>${pe.agarre ? `<div class="agarre small"><b>✋ Agarre:</b> ${esc(pe.agarre)}</div>` : pe.tecnica ? `<div class="agarre small"><b>✋ Agarre y técnica:</b> ${esc(pe.tecnica)}</div>` : ""}${pe.nota ? `<div class="muted small" style="margin-top:2px">${esc(pe.nota)}</div>` : ""}
             <button class="lnk-btn" data-act="exCambiar" data-e="${ei}">⇄ Cambiar ejercicio</button></div>
           <button class="iconbtn" data-act="exQuitar" data-e="${ei}" aria-label="Quitar ${esc(e.nombre)} de esta sesión">✕</button></div>
         ${e.modo !== "marca" && e.modo !== "cardio" ? zonasEjHTML(e.nombre) : ""}
@@ -3002,7 +3033,7 @@ const ZONAS_EJ = {
   "Elevación de talones de pie":{z:{gastro:1, soleo:0.5}, f:"Con la rodilla estirada trabaja sobre todo el gemelo (gastrocnemio), la parte alta de la pantorrilla.", a:""},
   "Elevación de talones sentado":{z:{soleo:1, gastro:0.5}, f:"Con la rodilla doblada el gemelo se relaja y trabaja el sóleo, el músculo de debajo que da anchura a la pantorrilla.", a:""},
   "Dominadas":{z:{dorsal_alto:1, dorsal_bajo:0.5, esp_media:0.5, braquial:0.5, braquial:0.5}, f:"Agarre prono ancho (1,2-1,5 veces los hombros) y codos hacia abajo: dorsal alto y exterior, la «V» de la espalda.", a:"Agarre supino estrecho: más dorsal bajo y bíceps."},
-  "Jalón al pecho":{z:{dorsal_alto:1, esp_media:0.5, braquial:0.5, del_post:0.5}, f:"Agarre prono ancho y barra a la parte alta del pecho: dorsal alto y exterior (amplitud).", a:"Con agarre neutro o supino estrecho y codos pegados: dorsal bajo."},
+  "Jalón al pecho":{z:{dorsal_bajo:1, dorsal_alto:0.5, esp_media:0.5, braquial:0.5}, f:"Agarre neutro cerrado y codos pegados bajando hacia las caderas: el dorsal trabaja en todo su recorrido, sobre todo la parte baja que llega a la cintura (anchura).", a:"Con agarre prono ancho entra más el dorsal alto y el redondo mayor, como en las dominadas."},
   "Remo con barra":{z:{esp_media:1, dorsal_bajo:1, del_post:0.5, lumbar:0.5, braquial:0.5}, f:"Agarre prono a la anchura de los hombros, codos a 45° y tirando al ombligo: reparte entre espalda media y dorsal bajo. Las lumbares sujetan el tronco.", a:"Codos más abiertos y hacia el pecho: más espalda media. Agarre supino y codos pegados: más dorsal bajo."},
   "Remo sentado en polea baja":{z:{esp_media:1, del_post:1, dorsal_alto:0.5, braquial:0.5}, f:"Barra recta, agarre prono ancho y codos abiertos (60-70°) hacia la parte baja del pecho: espalda media (romboides y trapecio medio) y deltoide posterior, el «grosor» de la espalda.", a:"Con el triángulo (neutro) y los codos pegados tirando al ombligo: dorsal bajo."},
   "Remo con mancuerna a una mano":{z:{dorsal_bajo:1, dorsal_alto:0.5, esp_media:0.5, braquial:0.5}, f:"Agarre neutro, codo pegado y tirando hacia la cadera: dorsal bajo, la parte de la espalda que llega a la cintura.", a:"Codo abierto tirando hacia el pecho: espalda media y deltoide posterior."},
@@ -3431,7 +3462,7 @@ function vEntEd(){
   const ejs = E.ejercicios.map((e, i) => { const lib = bibEj(e.nombre);
     return `<section class="card ex">
       <div class="ex-h">${lib ? `<button class="ej-mini" data-act="verEj" data-n="${esc(e.nombre)}" aria-label="Cómo se hace ${esc(e.nombre)}">${animEj(lib) || fotoEj(lib)}</button>` : ""}
-        <div class="grow"><h3>${esc(e.nombre)}</h3><div class="ex-meta">${lib ? esc(musTxt(lib)) : "Sin músculos asignados"}</div></div>
+        <div class="grow"><h3>${esc(e.nombre)}</h3>${espaldaChip(e.nombre)}<div class="ex-meta">${lib ? esc(musTxt(lib)) : "Sin músculos asignados"}</div></div>
         <div class="row" style="gap:0;flex-wrap:nowrap">
           <button class="iconbtn" data-act="entMover" data-i="${i}" data-d="-1" aria-label="Subir" ${i === 0 ? "disabled" : ""}>↑</button>
           <button class="iconbtn" data-act="entMover" data-i="${i}" data-d="1" aria-label="Bajar" ${i === E.ejercicios.length - 1 ? "disabled" : ""}>↓</button>
