@@ -585,6 +585,22 @@ const HI_FASE3 = {
 // (en básicos con barra, hasta que solo quede 1 limpia) y se apunta el RIR.
 // Semana 12: solo los ejercicios que no salen en el bloque de Navidad. Semanas 13-15 (Navidad): todos.
 const PRUEBA = {desde:"2026-12-14", hasta:"2027-01-10"};
+// Pesos ajustados con las series de prueba de la semana 13 (21-23 dic) para la semana 14.
+// Solo mientras la referencia sea de antes del 28 dic: si ya lo has hecho en la semana 14, manda lo normal.
+const CALIBRADO = {desde:"2026-12-28", hasta:"2027-01-03", kg:{
+  "Sentadilla trasera con barra":90, "Press de banca con barra":62.5, "Remo con barra":70,
+  "Peso muerto rumano con barra":95, "Press militar sentado con barra":42.5, "Prensa inclinada 45°":110,
+  "Curl femoral tumbado":45, "Abducción de cadera en máquina":17.5, "Extensión de cuádriceps":55,
+  "Jalón al pecho":55, "Remo sentado en polea baja":57.5, "Remo sentado en polea (barra ancha)":57.5,
+  "Press inclinado con mancuernas":22, "Elevaciones laterales":11,
+  "Extensión en polea por encima de la cabeza a una mano":17.5, "Face pull":40,
+  "Press francés con barra Z":30, "Curl con barra":30, "Pájaros en polea":7.5},
+  nota:{"Elevaciones laterales":"Si no hay mancuernas de 11, coge las de 10.", "Pájaros en polea":"Es la siguiente placa: si tu polea va de otra forma, sube un escalón."}};
+function calibrado(e, fecha, ref){
+  if (!fecha || fecha < CALIBRADO.desde || fecha > CALIBRADO.hasta || !ref || ref.fecha >= CALIBRADO.desde || e.modo !== "kg") return null;
+  const k = [e.nombre, (planEj(e.nombre) || {}).hoja].find(x => x && CALIBRADO.kg[x] != null);
+  return k ? {kg:CALIBRADO.kg[k], nota:CALIBRADO.nota[k] || ""} : null;
+}
 const SIN_PRUEBA = ["Rueda abdominal", "Elevación de piernas colgado", "Pallof press"];
 function esPrueba(e, fecha){
   if (!e || !fecha || fecha < PRUEBA.desde || fecha > PRUEBA.hasta) return false;
@@ -3616,7 +3632,10 @@ function objetivoHoy(e, fecha){
   const inc = incremento(e.nombre, W, e.modo);
   const repsUlt = i => de(i).reps || 0;
   let kg = W, reps;
-  if (fs === "descarga"){
+  const cal = fs !== "descarga" ? calibrado(e, fecha, ref) : null;
+  if (cal){
+    out.tipo = "calibrado"; out.cal = cal; kg = cal.kg; reps = () => lo != null ? lo : repsUlt(0);
+  } else if (fs === "descarga"){
     out.tipo = "descarga";
     const paso = W < 10 ? 1 : 2.5;
     kg = e.modo === "corporal" ? W : Math.max(paso, Math.floor(W * 0.9 / paso) * paso);
@@ -3675,7 +3694,10 @@ function objetivoHTML(e, o){
   const W = o.W != null ? kgTxt(o.W) : "";
   const hiN = o.hi;
   const loN = o.lo;
-  if (o.tipo === "subir"){ cls = "up";
+  if (o.tipo === "calibrado"){ cls = o.kg > (o.W || 0) ? "up" : o.kg < (o.W || 0) ? "down" : "";
+    const pr = o.ref.series[o.ref.series.length - 1] || {};
+    por = `Peso ajustado con tu serie de prueba (${fmt(pr.kg || o.W, 2)} kg × ${pr.reps ?? "–"}${o.ref.rir != null && o.ref.rir !== "" ? `, RIR ${o.ref.rir}` : ""}): ${o.kg !== o.W ? `de ${W} a ${kgTxt(o.kg)}` : `te quedas en ${W}`}. Busca ${loN}${hiN && hiN !== loN ? "-" + hiN : ""} reps; si la primera serie no llega a ${loN}, baja un escalón.${o.cal.nota ? " " + o.cal.nota : ""}`; }
+  else if (o.tipo === "subir"){ cls = "up";
     por = e.modo === "tiempo" ? `Aguantaste ${hiN} s en todas las series: suma 5 s.`
       : `${o.ai ? `Llegaste a ${hiN} reps en la primera serie efectiva` : `Completaste ${hiN} reps en todas las series`} con ${W}: ${e.modo === "corporal" && !o.W ? "añade lastre" : `sube ${fmt(o.inc,2)} kg`} y vuelve a ${loN} reps.`; }
   else if (o.tipo === "bajar"){ cls = "down"; por = `La última vez te quedaste lejos de ${loN} reps con ${W}: baja un poco, haz ${loN} bien y vuelve a subir.`; }
